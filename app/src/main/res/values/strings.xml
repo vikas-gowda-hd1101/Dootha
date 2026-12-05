@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Dhoota</string>
+    <string name="brand_wordmark">DHOOTA</string>
+    <string name="shortcut_send_sos_short">Send SOS</string>
+    <string name="shortcut_send_sos_long">Send SOS Alert</string>
+    <string name="alert_screen_title">Incoming SOS Alert</string>
+    <string name="notif_channel_carrier_name">Carrier Status</string>
+    <string name="notif_channel_carrier_desc">Persistent notification while DHOOTA is scanning and relaying nearby SOS alerts.</string>
+    <string name="notif_channel_sos_name">Emergency SOS Alerts</string>
+    <string name="notif_channel_sos_desc">High-priority full-screen alerts when a nearby phone sends an SOS.</string>
+</resources>

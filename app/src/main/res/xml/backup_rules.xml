@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup rules for Android 8-11 (API 26-30).
+    Explicitly excludes DHOOTA Room databases, DataStore preferences, and shared preferences
+    from Android Auto Backup so emergency records and local metadata are never backed up.
+    (Android Keystore keys are hardware/keystore-bound and never backed up.)
+-->
+<full-backup-content>
+    <exclude domain="database" path="." />
+    <exclude domain="file" path="datastore" />
+    <exclude domain="sharedpref" path="." />
+</full-backup-content>

@@ -1,0 +1,1369 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "f774e6f6c683889e074749c071780433",
+    "entities": [
+      {
+        "tableName": "messages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`message_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `message_type` TEXT NOT NULL, `origin_node_id` TEXT NOT NULL, `immediate_sender_node_id` TEXT, `created_at_ms` INTEGER NOT NULL, `expires_at_ms` INTEGER NOT NULL, `hop_count` INTEGER NOT NULL, `max_hop_count` INTEGER NOT NULL, `encrypted_payload_blob` BLOB NOT NULL, `payload_iv` BLOB NOT NULL, `payload_integrity_hash` TEXT NOT NULL, `received_at_ms` INTEGER NOT NULL, `lifecycle_state` TEXT NOT NULL, `is_own_message` INTEGER NOT NULL, PRIMARY KEY(`message_key`))",
+        "fields": [
+          {
+            "fieldPath": "messageKey",
+            "columnName": "message_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageType",
+            "columnName": "message_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originNodeId",
+            "columnName": "origin_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "immediateSenderNodeId",
+            "columnName": "immediate_sender_node_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAtMs",
+            "columnName": "expires_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hopCount",
+            "columnName": "hop_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxHopCount",
+            "columnName": "max_hop_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "encryptedPayloadBlob",
+            "columnName": "encrypted_payload_blob",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadIv",
+            "columnName": "payload_iv",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadIntegrityHash",
+            "columnName": "payload_integrity_hash",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedAtMs",
+            "columnName": "received_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lifecycleState",
+            "columnName": "lifecycle_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isOwnMessage",
+            "columnName": "is_own_message",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "message_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_messages_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_messages_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          },
+          {
+            "name": "index_messages_expires_at",
+            "unique": false,
+            "columnNames": [
+              "expires_at_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_messages_expires_at` ON `${TABLE_NAME}` (`expires_at_ms`)"
+          }
+        ]
+      },
+      {
+        "tableName": "outbox_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transfer_key` TEXT NOT NULL, `message_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `message_type` TEXT NOT NULL, `sender_id` TEXT NOT NULL, `sent_ms` INTEGER NOT NULL, `target_node_id` TEXT NOT NULL, `transfer_state` TEXT NOT NULL, `attempt_count` INTEGER NOT NULL, `next_retry_at_ms` INTEGER NOT NULL, `last_attempt_at_ms` INTEGER NOT NULL, `last_failure_reason` TEXT, `created_at_ms` INTEGER NOT NULL, `custody_confirmed_at_ms` INTEGER, `last_reconciled_at_ms` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`transfer_key`))",
+        "fields": [
+          {
+            "fieldPath": "transferKey",
+            "columnName": "transfer_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageKey",
+            "columnName": "message_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageType",
+            "columnName": "message_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderId",
+            "columnName": "sender_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sentMs",
+            "columnName": "sent_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetNodeId",
+            "columnName": "target_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transferState",
+            "columnName": "transfer_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attemptCount",
+            "columnName": "attempt_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextRetryAtMs",
+            "columnName": "next_retry_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAttemptAtMs",
+            "columnName": "last_attempt_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastFailureReason",
+            "columnName": "last_failure_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "custodyConfirmedAtMs",
+            "columnName": "custody_confirmed_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastReconciledAtMs",
+            "columnName": "last_reconciled_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "transfer_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_outbox_entries_message_key",
+            "unique": false,
+            "columnNames": [
+              "message_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_outbox_entries_message_key` ON `${TABLE_NAME}` (`message_key`)"
+          },
+          {
+            "name": "index_outbox_entries_target_state",
+            "unique": false,
+            "columnNames": [
+              "target_node_id",
+              "transfer_state"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_outbox_entries_target_state` ON `${TABLE_NAME}` (`target_node_id`, `transfer_state`)"
+          }
+        ]
+      },
+      {
+        "tableName": "inbox_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`message_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `immediate_sender_node_id` TEXT NOT NULL, `persisted_at_ms` INTEGER NOT NULL, `admission_state` TEXT NOT NULL, `alert_presented` INTEGER NOT NULL, `ack_state` TEXT NOT NULL, PRIMARY KEY(`message_key`))",
+        "fields": [
+          {
+            "fieldPath": "messageKey",
+            "columnName": "message_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "immediateSenderNodeId",
+            "columnName": "immediate_sender_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "persistedAtMs",
+            "columnName": "persisted_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "admissionState",
+            "columnName": "admission_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "alertPresented",
+            "columnName": "alert_presented",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ackState",
+            "columnName": "ack_state",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "message_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_inbox_entries_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_inbox_entries_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "custody_acks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`ack_id` TEXT NOT NULL, `acknowledged_message_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `original_sender_node_id` TEXT NOT NULL, `acknowledging_node_id` TEXT NOT NULL, `direction` TEXT NOT NULL, `target_node_id` TEXT NOT NULL, `created_at_ms` INTEGER NOT NULL, `delivery_state` TEXT NOT NULL, `retry_at_ms` INTEGER NOT NULL, `attempt_count` INTEGER NOT NULL, PRIMARY KEY(`ack_id`))",
+        "fields": [
+          {
+            "fieldPath": "ackId",
+            "columnName": "ack_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "acknowledgedMessageKey",
+            "columnName": "acknowledged_message_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalSenderNodeId",
+            "columnName": "original_sender_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "acknowledgingNodeId",
+            "columnName": "acknowledging_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetNodeId",
+            "columnName": "target_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deliveryState",
+            "columnName": "delivery_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retryAtMs",
+            "columnName": "retry_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attemptCount",
+            "columnName": "attempt_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "ack_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_custody_acks_acknowledged_message_key",
+            "unique": false,
+            "columnNames": [
+              "acknowledged_message_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_custody_acks_acknowledged_message_key` ON `${TABLE_NAME}` (`acknowledged_message_key`)"
+          },
+          {
+            "name": "index_custody_acks_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_custody_acks_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "transfer_attempts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `transfer_key` TEXT NOT NULL, `message_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `message_type` TEXT NOT NULL, `target_node_id` TEXT NOT NULL, `attempt_number` INTEGER NOT NULL, `payload_id` INTEGER, `endpoint_id` TEXT, `transfer_state` TEXT NOT NULL, `failure_reason` TEXT, `created_at_ms` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, `retry_eligible` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transferKey",
+            "columnName": "transfer_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageKey",
+            "columnName": "message_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageType",
+            "columnName": "message_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetNodeId",
+            "columnName": "target_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attemptNumber",
+            "columnName": "attempt_number",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadId",
+            "columnName": "payload_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endpointId",
+            "columnName": "endpoint_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "transferState",
+            "columnName": "transfer_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "failureReason",
+            "columnName": "failure_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retryEligible",
+            "columnName": "retry_eligible",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_transfer_attempts_transfer_key",
+            "unique": false,
+            "columnNames": [
+              "transfer_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transfer_attempts_transfer_key` ON `${TABLE_NAME}` (`transfer_key`)"
+          },
+          {
+            "name": "index_transfer_attempts_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transfer_attempts_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "routing_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`record_key` TEXT NOT NULL, `kind` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `node_id` TEXT NOT NULL, `detail` TEXT NOT NULL, `created_at_ms` INTEGER NOT NULL, `expires_at_ms` INTEGER NOT NULL, PRIMARY KEY(`record_key`))",
+        "fields": [
+          {
+            "fieldPath": "recordKey",
+            "columnName": "record_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nodeId",
+            "columnName": "node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "detail",
+            "columnName": "detail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAtMs",
+            "columnName": "expires_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "record_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_routing_state_kind_sos_id",
+            "unique": false,
+            "columnNames": [
+              "kind",
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_routing_state_kind_sos_id` ON `${TABLE_NAME}` (`kind`, `sos_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "device_identity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`installation_slot` TEXT NOT NULL, `node_id` TEXT NOT NULL, `signing_public_key_b64` TEXT NOT NULL, `signing_key_fingerprint` TEXT NOT NULL, `encryption_public_key_b64` TEXT NOT NULL, `encryption_key_fingerprint` TEXT NOT NULL, `created_at_ms` INTEGER NOT NULL, `key_status` TEXT NOT NULL, PRIMARY KEY(`installation_slot`))",
+        "fields": [
+          {
+            "fieldPath": "installationSlot",
+            "columnName": "installation_slot",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nodeId",
+            "columnName": "node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signingPublicKeyBase64",
+            "columnName": "signing_public_key_b64",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signingKeyFingerprint",
+            "columnName": "signing_key_fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "encryptionPublicKeyBase64",
+            "columnName": "encryption_public_key_b64",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "encryptionKeyFingerprint",
+            "columnName": "encryption_key_fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "keyStatus",
+            "columnName": "key_status",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "installation_slot"
+          ]
+        }
+      },
+      {
+        "tableName": "trusted_peers",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`node_id` TEXT NOT NULL, `signing_public_key_b64` TEXT NOT NULL, `signing_key_fingerprint` TEXT NOT NULL, `encryption_public_key_b64` TEXT NOT NULL, `encryption_key_fingerprint` TEXT NOT NULL, `trust_state` TEXT NOT NULL, `is_authorized_recipient` INTEGER NOT NULL, `verified_at_ms` INTEGER, `revoked_at_ms` INTEGER, `last_seen_at_ms` INTEGER NOT NULL, PRIMARY KEY(`node_id`))",
+        "fields": [
+          {
+            "fieldPath": "nodeId",
+            "columnName": "node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signingPublicKeyBase64",
+            "columnName": "signing_public_key_b64",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signingKeyFingerprint",
+            "columnName": "signing_key_fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "encryptionPublicKeyBase64",
+            "columnName": "encryption_public_key_b64",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "encryptionKeyFingerprint",
+            "columnName": "encryption_key_fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trustState",
+            "columnName": "trust_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isAuthorizedRecipient",
+            "columnName": "is_authorized_recipient",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verifiedAtMs",
+            "columnName": "verified_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "revokedAtMs",
+            "columnName": "revoked_at_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastSeenAtMs",
+            "columnName": "last_seen_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "node_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_trusted_peers_signing_key_fingerprint",
+            "unique": false,
+            "columnNames": [
+              "signing_key_fingerprint"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_trusted_peers_signing_key_fingerprint` ON `${TABLE_NAME}` (`signing_key_fingerprint`)"
+          },
+          {
+            "name": "index_trusted_peers_trust_state",
+            "unique": false,
+            "columnNames": [
+              "trust_state"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_trusted_peers_trust_state` ON `${TABLE_NAME}` (`trust_state`)"
+          }
+        ]
+      },
+      {
+        "tableName": "replay_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`message_id` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `origin_node_id` TEXT NOT NULL, `event_type` TEXT NOT NULL, `event_seq` INTEGER NOT NULL, `created_at_ms` INTEGER NOT NULL, `expires_at_ms` INTEGER NOT NULL, `recorded_at_ms` INTEGER NOT NULL, PRIMARY KEY(`message_id`))",
+        "fields": [
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originNodeId",
+            "columnName": "origin_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventType",
+            "columnName": "event_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventSeq",
+            "columnName": "event_seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAtMs",
+            "columnName": "expires_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordedAtMs",
+            "columnName": "recorded_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "message_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_replay_records_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_replay_records_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          },
+          {
+            "name": "index_replay_records_expires_at_ms",
+            "unique": false,
+            "columnNames": [
+              "expires_at_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_replay_records_expires_at_ms` ON `${TABLE_NAME}` (`expires_at_ms`)"
+          }
+        ]
+      },
+      {
+        "tableName": "sos_sequence_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sos_id` TEXT NOT NULL, `origin_node_id` TEXT NOT NULL, `latest_accepted_seq` INTEGER NOT NULL, `latest_event_timestamp_ms` INTEGER NOT NULL, `cancelled` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, PRIMARY KEY(`sos_id`))",
+        "fields": [
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originNodeId",
+            "columnName": "origin_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latestAcceptedSeq",
+            "columnName": "latest_accepted_seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latestEventTimestampMs",
+            "columnName": "latest_event_timestamp_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cancelled",
+            "columnName": "cancelled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sos_id"
+          ]
+        }
+      },
+      {
+        "tableName": "forwarding_budgets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`message_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `strategy` TEXT NOT NULL, `total_budget` INTEGER NOT NULL, `remaining_budget` INTEGER NOT NULL, `reserved_budget` INTEGER NOT NULL, `committed_copies` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, PRIMARY KEY(`message_key`))",
+        "fields": [
+          {
+            "fieldPath": "messageKey",
+            "columnName": "message_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "strategy",
+            "columnName": "strategy",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalBudget",
+            "columnName": "total_budget",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "remainingBudget",
+            "columnName": "remaining_budget",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reservedBudget",
+            "columnName": "reserved_budget",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "committedCopies",
+            "columnName": "committed_copies",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "message_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_forwarding_budgets_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_forwarding_budgets_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "budget_reservations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transfer_key` TEXT NOT NULL, `message_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `target_node_id` TEXT NOT NULL, `reserved_copies` INTEGER NOT NULL, `state` TEXT NOT NULL, `reserved_at_ms` INTEGER NOT NULL, `expires_at_ms` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, PRIMARY KEY(`transfer_key`))",
+        "fields": [
+          {
+            "fieldPath": "transferKey",
+            "columnName": "transfer_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageKey",
+            "columnName": "message_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetNodeId",
+            "columnName": "target_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reservedCopies",
+            "columnName": "reserved_copies",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reservedAtMs",
+            "columnName": "reserved_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAtMs",
+            "columnName": "expires_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "transfer_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_budget_reservations_message_key",
+            "unique": false,
+            "columnNames": [
+              "message_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_budget_reservations_message_key` ON `${TABLE_NAME}` (`message_key`)"
+          },
+          {
+            "name": "index_budget_reservations_state_expires_at_ms",
+            "unique": false,
+            "columnNames": [
+              "state",
+              "expires_at_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_budget_reservations_state_expires_at_ms` ON `${TABLE_NAME}` (`state`, `expires_at_ms`)"
+          }
+        ]
+      },
+      {
+        "tableName": "relay_path_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `message_id` TEXT NOT NULL, `stable_node_id` TEXT NOT NULL, `previous_node_id` TEXT NOT NULL, `next_node_id` TEXT NOT NULL, `hop_number` INTEGER NOT NULL, `transfer_result` TEXT NOT NULL, `custody_ack_result` TEXT NOT NULL, `verified` INTEGER NOT NULL, `timestamp_ms` INTEGER NOT NULL, PRIMARY KEY(`event_id`))",
+        "fields": [
+          {
+            "fieldPath": "eventId",
+            "columnName": "event_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stableNodeId",
+            "columnName": "stable_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "previousNodeId",
+            "columnName": "previous_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextNodeId",
+            "columnName": "next_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hopNumber",
+            "columnName": "hop_number",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transferResult",
+            "columnName": "transfer_result",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "custodyAckResult",
+            "columnName": "custody_ack_result",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "verified",
+            "columnName": "verified",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestamp_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "event_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_relay_path_events_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_relay_path_events_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          },
+          {
+            "name": "index_relay_path_events_message_id",
+            "unique": false,
+            "columnNames": [
+              "message_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_relay_path_events_message_id` ON `${TABLE_NAME}` (`message_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "responder_feedback",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`feedback_id` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `origin_node_id` TEXT NOT NULL, `responder_node_id` TEXT NOT NULL, `feedback_type` TEXT NOT NULL, `message_id` TEXT NOT NULL, `event_seq` INTEGER NOT NULL, `signed_envelope_json` TEXT NOT NULL, `delivery_state` TEXT NOT NULL, `created_at_ms` INTEGER NOT NULL, `expires_at_ms` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, PRIMARY KEY(`feedback_id`))",
+        "fields": [
+          {
+            "fieldPath": "feedbackId",
+            "columnName": "feedback_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originNodeId",
+            "columnName": "origin_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "responderNodeId",
+            "columnName": "responder_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "feedbackType",
+            "columnName": "feedback_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eventSeq",
+            "columnName": "event_seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signedEnvelopeJson",
+            "columnName": "signed_envelope_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deliveryState",
+            "columnName": "delivery_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAtMs",
+            "columnName": "expires_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "feedback_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_responder_feedback_sos_id",
+            "unique": false,
+            "columnNames": [
+              "sos_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_responder_feedback_sos_id` ON `${TABLE_NAME}` (`sos_id`)"
+          },
+          {
+            "name": "index_responder_feedback_delivery_state",
+            "unique": false,
+            "columnNames": [
+              "delivery_state"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_responder_feedback_delivery_state` ON `${TABLE_NAME}` (`delivery_state`)"
+          }
+        ]
+      },
+      {
+        "tableName": "notification_suppression",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`suppression_key` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `origin_node_id` TEXT NOT NULL, `message_id` TEXT NOT NULL, `presented_at_ms` INTEGER NOT NULL, `expires_at_ms` INTEGER NOT NULL, PRIMARY KEY(`suppression_key`))",
+        "fields": [
+          {
+            "fieldPath": "suppressionKey",
+            "columnName": "suppression_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originNodeId",
+            "columnName": "origin_node_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "presentedAtMs",
+            "columnName": "presented_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAtMs",
+            "columnName": "expires_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "suppression_key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_notification_suppression_origin_node_id_presented_at_ms",
+            "unique": false,
+            "columnNames": [
+              "origin_node_id",
+              "presented_at_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_notification_suppression_origin_node_id_presented_at_ms` ON `${TABLE_NAME}` (`origin_node_id`, `presented_at_ms`)"
+          },
+          {
+            "name": "index_notification_suppression_expires_at_ms",
+            "unique": false,
+            "columnNames": [
+              "expires_at_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_notification_suppression_expires_at_ms` ON `${TABLE_NAME}` (`expires_at_ms`)"
+          }
+        ]
+      },
+      {
+        "tableName": "rate_limit_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `scope` TEXT NOT NULL, `actor_id` TEXT NOT NULL, `sos_id` TEXT NOT NULL, `timestamp_ms` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scope",
+            "columnName": "scope",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "actorId",
+            "columnName": "actor_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sosId",
+            "columnName": "sos_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestamp_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_rate_limit_events_scope_actor_id_timestamp_ms",
+            "unique": false,
+            "columnNames": [
+              "scope",
+              "actor_id",
+              "timestamp_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_rate_limit_events_scope_actor_id_timestamp_ms` ON `${TABLE_NAME}` (`scope`, `actor_id`, `timestamp_ms`)"
+          },
+          {
+            "name": "index_rate_limit_events_timestamp_ms",
+            "unique": false,
+            "columnNames": [
+              "timestamp_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_rate_limit_events_timestamp_ms` ON `${TABLE_NAME}` (`timestamp_ms`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f774e6f6c683889e074749c071780433')"
+    ]
+  }
+}

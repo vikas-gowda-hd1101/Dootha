@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="send_sos"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_send_sos_short"
+        android:shortcutLongLabel="@string/shortcut_send_sos_long">
+        <intent
+            android:action="org.dhoota.sos.ACTION_SIDE_KEY_SOS"
+            android:targetPackage="com.aistudio.dhoota.kxrvqm"
+            android:targetClass="com.example.SosLaunchActivity" />
+    </shortcut>
+</shortcuts>

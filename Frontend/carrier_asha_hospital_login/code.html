@@ -1,0 +1,208 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carrier / ASHA / Hospital Login — DHOOTA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-navy': '#142B45',
+        'on-deep-navy': '#FFFFFF',
+        'emergency-red': '#D93036',
+        'on-emergency-red': '#FFFFFF',
+        'carrier-teal': '#087F83',
+        'on-carrier-teal': '#FFFFFF',
+        'app-background': '#F6F8FA',
+        'success': '#137333',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F4EA',
+        'on-success-container': '#0D5224',
+        'warning': '#B06000',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#5D3200',
+        'light-primary': '#142B45',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D3E4FF',
+        'light-on-primary-container': '#031C36',
+        'light-secondary': '#087F83',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BBFCFF',
+        'light-on-secondary-container': '#002021',
+        'light-error': '#D93036',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFEDEB',
+        'light-on-error-container': '#410004',
+        'light-surface': '#F6F8FA',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EFF1F3',
+        'light-surface-container': '#E0E3E5',
+        'light-surface-container-high': '#D3D7DA',
+        'light-on-surface': '#142B45',
+        'light-on-surface-variant': '#43474D',
+        'light-outline': '#74777E',
+        'light-outline-variant': '#C4C6CE',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;family=Commissioner:wght@400;500;600&amp;family=Reddit+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-md py-3 flex items-center gap-3 sticky top-0 z-20">
+      <a href="../welcome/Welcome.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to Welcome" class="w-11 h-11 rounded-full bg-light-surface-container-low text-light-on-surface inline-flex items-center justify-center hover:bg-light-surface-container transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-xl" aria-hidden="true">arrow_back</span>
+      </a>
+      <div class="flex flex-col">
+        <h1 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Carrier &amp; Responder Sign In</h1>
+        <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface-variant">Carrier • ASHA • Hospital Staff</span>
+      </div>
+    </header>
+
+    <main class="flex-1 p-gutter-md flex flex-col gap-gutter-lg">
+      <section class="flex flex-col gap-1">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Sign in to DHOOTA</h2>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+          Use your registered phone number or ASHA / Hospital ID. Required Location, Bluetooth, and Notification permissions are active on sign-in.
+        </p>
+      </section>
+
+      <form class="flex flex-col gap-gutter-md" onsubmit="return false;">
+        <div class="flex flex-col gap-1.5">
+          <label for="role-select" data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Account Role</label>
+          <select id="role-select" class="w-full min-h-[48px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 text-body-md text-light-on-surface focus:border-deep-navy focus:ring-deep-navy">
+            <option value="carrier">Carrier</option>
+            <option value="asha">ASHA Worker</option>
+            <option value="hospital">Hospital</option>
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <label for="staff-id" data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Phone Number</label>
+          <input id="staff-id" type="tel" value="7624919952" class="w-full min-h-[48px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 text-body-md text-light-on-surface font-mono tabular-nums focus:border-deep-navy focus:ring-deep-navy">
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <label for="passcode" data-design-text-token="label-lg" class="font-body text-label-lg text-light-on-surface">Verification Code</label>
+          <input id="passcode" type="text" value="200613" class="w-full min-h-[48px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-3 text-body-md text-light-on-surface font-mono tabular-nums focus:border-deep-navy focus:ring-deep-navy">
+        </div>
+
+        <p id="login-error" class="hidden text-body-md text-light-on-error-container bg-light-error-container px-3 py-2 rounded-md">
+          Enter phone number 7624919952 and verification code 200613 to continue.
+        </p>
+      </form>
+
+      <section class="bg-light-surface-container-low rounded-lg p-4 flex items-start gap-3">
+        <span class="material-symbols-outlined text-carrier-teal text-xl shrink-0" aria-hidden="true">check_circle</span>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+          Location, Bluetooth, and Notifications are pre-authorized on sign-in.
+        </p>
+      </section>
+    </main>
+
+    <footer class="bg-light-surface-container-lowest border-t border-light-outline-variant p-gutter-md flex flex-col gap-2">
+      <button id="login-submit" type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="w-full min-h-[48px] px-6 py-3 rounded-md bg-carrier-teal text-on-carrier-teal hover:opacity-90 transition-colors duration-state-change inline-flex items-center justify-center gap-2">
+        <span class="material-symbols-outlined text-xl" aria-hidden="true">login</span>
+        <span id="login-btn-label" data-design-text-token="label-lg" class="font-body text-label-lg">Sign In to Carrier Home</span>
+      </button>
+    </footer>
+  </div>
+
+  <script>
+    const roleSelect = document.getElementById('role-select');
+    const phoneInput = document.getElementById('staff-id');
+    const codeInput = document.getElementById('passcode');
+    const submitBtn = document.getElementById('login-submit');
+    const btnLabel = document.getElementById('login-btn-label');
+    const errorMsg = document.getElementById('login-error');
+
+    roleSelect.addEventListener('change', () => {
+      if (roleSelect.value === 'hospital') {
+        btnLabel.textContent = 'Sign In to Hospital Database';
+      } else {
+        btnLabel.textContent = 'Sign In to Carrier Home';
+      }
+    });
+
+    submitBtn.addEventListener('click', () => {
+      const phone = phoneInput.value.trim();
+      const code = codeInput.value.trim();
+      if (phone === '7624919952' && code === '200613') {
+        errorMsg.classList.add('hidden');
+        if (roleSelect.value === 'hospital') {
+          window.location.href = '../hospital-home/HospitalHome.html';
+        } else {
+          window.location.href = '../carrier-home/CarrierHome.html';
+        }
+      } else {
+        errorMsg.classList.remove('hidden');
+      }
+    });
+  </script>
+
+
+</body></html>

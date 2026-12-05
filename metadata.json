@@ -1,0 +1,6 @@
+{
+  "name": "Dhoota",
+  "description": "Decentralised Healthcare & Offline Opportunistic Transport Architecture — offline-first emergency SOS, five-role response workflow, and persistent local storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
