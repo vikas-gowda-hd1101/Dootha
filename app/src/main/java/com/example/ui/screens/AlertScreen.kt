@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -440,7 +441,7 @@ fun AlertScreen(
                 val lat = alert.lat ?: return@OutlinedButton
                 val lon = alert.lon ?: return@OutlinedButton
                 val label = Uri.encode(alert.victimName)
-                val uri = Uri.parse("geo:$lat,$lon?q=$lat,$lon($label)")
+                val uri = "geo:$lat,$lon?q=$lat,$lon($label)".toUri()
                 val mapIntent = Intent(Intent.ACTION_VIEW, uri)
                 runCatching { context.startActivity(mapIntent) }
             },

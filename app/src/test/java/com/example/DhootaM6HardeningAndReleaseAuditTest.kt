@@ -68,13 +68,17 @@ import com.example.security.PeerTrustManager
 import com.example.security.PeerTrustState
 import com.example.security.ProtectedEmergencyPayload
 import com.example.security.ReplayProtectionEngine
+import com.example.security.SignatureVerificationResult
 import com.example.security.SignedEncryptedMessageResult
+import com.example.service.AlertNotificationHelper
 import com.example.service.ForegroundServiceTypeResolver
 import com.example.service.SideKeyLaunchEvaluator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -724,5 +728,305 @@ class DhootaM6HardeningAndReleaseAuditTest {
             )
         )
         assertTrue(gwResult is GatewaySubmissionResult.DisabledInCurrentMilestone)
+    }
+
+    // M6-B / M3+M2 Regression: Restart preserves full v2 signed & E2EE envelopes without carrier key forgery
+    @Test
+    fun m6_09_processRestartPreservesSignedV2AndE2eeEnvelopesWithoutCarrierForgery(): Unit = runBlocking {
+        val dbName = "m6_restart_v2_${UUID.randomUUID().toString().replace("-", "").take(8)}.db"
+        val sharedKeyBackend = JvmDeviceKeyBackend()
+        val sharedCipher = JvmAesGcmCipher()
+
+        val (victimMgr, victimId, _) = setupNodeStack(newMemoryDb())
+        val (destMgr, destId, _) = setupNodeStack(newMemoryDb())
+        val (_, relay2Id, _) = setupNodeStack(newMemoryDb())
+
+        val signedPlainSos = DhootaMessageSigner.signOriginMessage(
+            DhootaMessage(
+                v = SECURITY_PROTOCOL_VERSION,
+                type = MessageType.SOS,
+                sosId = "sos_restart_plain_v2",
+                senderId = victimId.nodeId,
+                name = "Kavya",
+                lat = 12.9716,
+                lon = 77.5946,
+                accM = 8f,
+                fixTimeMs = baseNowMs,
+                live = true,
+                sentMs = baseNowMs,
+                hops = 0,
+                eventSeq = 1L,
+                destinationPolicy = DestinationPolicies.COMMUNITY_ASSISTANCE
+            ),
+            victimMgr,
+            ttlMs = 300_000L
+        )
+        val e2eeSos = (DhootaMessageSigner.createEncryptedSignedEmergencyMessage(
+            type = MessageType.SOS,
+            sosId = "sos_restart_e2ee_v2",
+            eventSeq = 1L,
+            sentMs = baseNowMs + 50L,
+            payload = ProtectedEmergencyPayload("Secret Kavya", 12.98, 77.60, 7f, baseNowMs, true, "Inhaler"),
+            recipients = listOf(
+                AuthorizedRecipientKey(
+                    nodeId = destId.nodeId,
+                    signingKeyFingerprint = destId.signingKeyFingerprint,
+                    encryptionPublicKeyBytes = destId.encryptionPublicKeyBytes,
+                    encryptionKeyFingerprint = destId.encryptionKeyFingerprint
+                )
+            ),
+            identityManager = victimMgr,
+            destinationPolicy = DestinationPolicies.E2EE_AUTHORIZED_RECIPIENTS,
+            ttlMs = 300_000L
+        ) as SignedEncryptedMessageResult.Ready).message
+
+        // Carrier 1 receives both in Process 1, commits to persistent DB, then process dies
+        val carrierDb1 = newPersistentDb(dbName)
+        val (carrierMgr1, carrierId, carrierCoord1) = setupNodeStack(carrierDb1, sharedKeyBackend, sharedCipher)
+        val trust1 = PeerTrustManager(carrierDb1)
+        trust1.evaluateConnectionInitiated("ep_v", victimId.nodeId, "1234", true, baseNowMs)
+        trust1.confirmUserVerification("ep_v")
+        trust1.verifyAndPinPeerIdentity("ep_v", victimId.nodeId, victimId.signingPublicKeyBytes, victimId.encryptionPublicKeyBytes, baseNowMs + 10L)
+
+        DhootaStateRepository.resetForTest(localNodeId = carrierId.nodeId)
+        DhootaStateRepository.attachPersistenceForTest(carrierCoord1)
+        DhootaStateRepository.attachSecurityForTest(carrierMgr1, trust1, ReplayProtectionEngine(carrierDb1), true)
+        DhootaStateRepository.onPeerConnected("ep_v", victimId.nodeId, "DHOOTA|${victimId.nodeId}", baseNowMs + 20L)
+        DhootaStateRepository.onIncomingMessagePersisted("ep_v", signedPlainSos, baseNowMs + 100L)
+        DhootaStateRepository.onIncomingMessagePersisted("ep_v", e2eeSos, baseNowMs + 120L)
+        carrierDb1.close()
+        openDbs.remove(carrierDb1)
+
+        // Process 2 restarts, recovers state, trusts relay2, and enables carrying
+        val carrierDb2 = newPersistentDb(dbName)
+        val (carrierMgr2, carrierId2, carrierCoord2) = setupNodeStack(carrierDb2, sharedKeyBackend, sharedCipher)
+        val trust2 = PeerTrustManager(carrierDb2)
+        trust2.evaluateConnectionInitiated("ep_r2", relay2Id.nodeId, "5678", true, baseNowMs + 1_000L)
+        trust2.confirmUserVerification("ep_r2")
+        trust2.verifyAndPinPeerIdentity("ep_r2", relay2Id.nodeId, relay2Id.signingPublicKeyBytes, relay2Id.encryptionPublicKeyBytes, baseNowMs + 1_010L)
+
+        val bridge2 = CapturingBridge()
+        DhootaStateRepository.resetForTest(localNodeId = carrierId2.nodeId)
+        DhootaStateRepository.attachPersistenceForTest(carrierCoord2)
+        DhootaStateRepository.attachSecurityForTest(carrierMgr2, trust2, ReplayProtectionEngine(carrierDb2), true)
+        DhootaStateRepository.attachM4RoutingForTest(
+            ControlledReplicationManager(carrierDb2),
+            RelayPathTracker(carrierDb2),
+            CancellationLifecycleCoordinator(carrierDb2),
+            NotificationGatePolicy(carrierDb2),
+            ResponderFeedbackManager(carrierDb2),
+            ResourceAndSpamGuard(carrierDb2)
+        )
+        DhootaStateRepository.registerBridge(bridge2)
+        DhootaStateRepository.updateCarryingState(enabled = true)
+
+        val snap = DhootaStateRepository.recoverFromPersistenceNow(baseNowMs + 2_000L)!!
+        assertNull(snap.storageError)
+        val recoveredPlain = snap.heldAlerts["sos_restart_plain_v2"]!!
+        val recoveredE2ee = snap.heldAlerts["sos_restart_e2ee_v2"]!!
+        assertTrue(recoveredPlain.originVerified)
+        assertNotNull(recoveredPlain.wireEnvelope)
+        assertEquals(DestinationPolicies.COMMUNITY_ASSISTANCE, recoveredPlain.destinationPolicy)
+        assertTrue(recoveredE2ee.originVerified)
+        assertTrue(recoveredE2ee.payloadEncryptedForOthers)
+        assertEquals("Protected SOS (Encrypted)", recoveredE2ee.victimName)
+        assertNull(recoveredE2ee.lat)
+        assertEquals(DestinationPolicies.E2EE_AUTHORIZED_RECIPIENTS, recoveredE2ee.destinationPolicy)
+
+        // Forward recovered messages to relay2 and verify victim provenance & E2EE remain 100% intact
+        DhootaStateRepository.onPeerConnected("ep_r2", relay2Id.nodeId, "DHOOTA|${relay2Id.nodeId}", baseNowMs + 3_000L)
+        withTimeout(3_000L) {
+            while (bridge2.sent.count { it.second == relay2Id.nodeId && it.third.type == MessageType.SOS } < 2) {
+                delay(20L)
+            }
+        }
+        val fwdPlain = bridge2.sent.first { it.second == relay2Id.nodeId && it.third.sosId == "sos_restart_plain_v2" }.third
+        val fwdE2ee = bridge2.sent.first { it.second == relay2Id.nodeId && it.third.sosId == "sos_restart_e2ee_v2" }.third
+        assertEquals(SECURITY_PROTOCOL_VERSION, fwdPlain.v)
+        assertEquals(victimId.nodeId, fwdPlain.senderId)
+        assertTrue(DhootaMessageSigner.verifyOriginSignature(fwdPlain) is SignatureVerificationResult.Valid)
+
+        assertEquals(SECURITY_PROTOCOL_VERSION, fwdE2ee.v)
+        assertEquals(victimId.nodeId, fwdE2ee.senderId)
+        assertTrue(DhootaMessageSigner.verifyOriginSignature(fwdE2ee) is SignatureVerificationResult.Valid)
+        val decryptedAtDest = DhootaPayloadEncryptor.decryptForLocalDevice(fwdE2ee, destMgr)
+        assertTrue(decryptedAtDest is PayloadDecryptionResult.Decrypted)
+        assertEquals("Secret Kavya", (decryptedAtDest as PayloadDecryptionResult.Decrypted).payload.victimName)
+    }
+
+    // M6-C Regression: Incoming UPDATE reserves M4 copy budget & refreshes HeldAlert lifecycle metadata
+    @Test
+    fun m6_10_incomingUpdateReservesM4BudgetAndRefreshesMetadata(): Unit = runBlocking {
+        val carrierDb = newMemoryDb()
+        val (carrierMgr, carrierId, carrierCoord) = setupNodeStack(carrierDb)
+        val (victimMgr, victimId, _) = setupNodeStack(newMemoryDb())
+        val trustMgr = PeerTrustManager(carrierDb)
+
+        suspend fun trustPeer(ep: String, mgr: DeviceIdentityManager) {
+            val pid = mgr.currentIdentityOrNull()!!
+            trustMgr.evaluateConnectionInitiated(ep, pid.nodeId, "1111", true, baseNowMs)
+            trustMgr.confirmUserVerification(ep)
+            trustMgr.verifyAndPinPeerIdentity(ep, pid.nodeId, pid.signingPublicKeyBytes, pid.encryptionPublicKeyBytes, baseNowMs + 5L)
+        }
+        trustPeer("ep_vic", victimMgr)
+        val (p1Mgr, p1Id, _) = setupNodeStack(newMemoryDb())
+        val (p2Mgr, p2Id, _) = setupNodeStack(newMemoryDb())
+        val (p3Mgr, p3Id, _) = setupNodeStack(newMemoryDb())
+        trustPeer("ep_1", p1Mgr)
+        trustPeer("ep_2", p2Mgr)
+        trustPeer("ep_3", p3Mgr)
+
+        val repMgr = ControlledReplicationManager(
+            carrierDb,
+            ReplicationConfig(ReplicationStrategy.SPRAY_AND_WAIT_BINARY, initialCopyBudget = 4, maxRelayHops = MAX_RELAY_HOPS)
+        )
+        val bridge = CapturingBridge()
+        DhootaStateRepository.resetForTest(localNodeId = carrierId.nodeId)
+        DhootaStateRepository.attachPersistenceForTest(carrierCoord)
+        DhootaStateRepository.attachSecurityForTest(carrierMgr, trustMgr, ReplayProtectionEngine(carrierDb), true)
+        DhootaStateRepository.attachM4RoutingForTest(
+            repMgr,
+            RelayPathTracker(carrierDb),
+            CancellationLifecycleCoordinator(carrierDb),
+            NotificationGatePolicy(carrierDb),
+            ResponderFeedbackManager(carrierDb),
+            ResourceAndSpamGuard(carrierDb)
+        )
+        DhootaStateRepository.registerBridge(bridge)
+        DhootaStateRepository.updateCarryingState(enabled = true)
+
+        DhootaStateRepository.onPeerConnected("ep_vic", victimId.nodeId, "DHOOTA", baseNowMs + 10L)
+        val initSos = DhootaMessageSigner.signOriginMessage(
+            DhootaMessage(
+                v = SECURITY_PROTOCOL_VERSION,
+                type = MessageType.SOS,
+                sosId = "sos_m6_upd_budget",
+                senderId = victimId.nodeId,
+                name = "Neha",
+                lat = 12.90,
+                lon = 77.50,
+                sentMs = baseNowMs + 20L,
+                hops = 0,
+                eventSeq = 1L,
+                destinationPolicy = DestinationPolicies.COMMUNITY_ASSISTANCE
+            ),
+            victimMgr,
+            ttlMs = 300_000L
+        )
+        DhootaStateRepository.onIncomingMessagePersisted("ep_vic", initSos, baseNowMs + 30L)
+
+        // Connect 3 peer relays, then receive an UPDATE with 4-copy Spray-and-Wait budget (max 2 carrier relays before WAIT L=1)
+        DhootaStateRepository.onPeerConnected("ep_1", p1Id.nodeId, "DHOOTA", baseNowMs + 50L)
+        DhootaStateRepository.onPeerConnected("ep_2", p2Id.nodeId, "DHOOTA", baseNowMs + 60L)
+        DhootaStateRepository.onPeerConnected("ep_3", p3Id.nodeId, "DHOOTA", baseNowMs + 70L)
+
+        val updMsg = DhootaMessageSigner.signOriginMessage(
+            DhootaMessage(
+                v = SECURITY_PROTOCOL_VERSION,
+                type = MessageType.UPDATE,
+                sosId = "sos_m6_upd_budget",
+                senderId = victimId.nodeId,
+                name = "Neha",
+                lat = 12.92,
+                lon = 77.52,
+                accM = 6f,
+                fixTimeMs = baseNowMs + 200L,
+                live = true,
+                sentMs = baseNowMs + 200L,
+                hops = 0,
+                eventSeq = 2L,
+                destinationPolicy = DestinationPolicies.COMMUNITY_ASSISTANCE
+            ),
+            victimMgr,
+            ttlMs = 300_000L
+        )
+        DhootaStateRepository.onIncomingMessagePersisted("ep_vic", updMsg, baseNowMs + 210L)
+
+        val updKey = CanonicalMessageKey.forMessage(updMsg)
+        val updRelays = bridge.sent.filter { it.third.type == MessageType.UPDATE }
+        assertTrue("Binary Spray-and-Wait L=4 must cap carrier UPDATE relays at <= 2 (actual=${updRelays.size})", updRelays.size <= 2)
+        val budget = repMgr.getBudget(updKey)
+        assertNotNull("AdmittedUpdate must initialize and reserve M4 copy budget", budget)
+        assertTrue(budget!!.reservedBudget >= 1)
+        assertEquals(2L, DhootaStateRepository.state.value.heldAlerts.first { it.sosId == "sos_m6_upd_budget" }.eventSeq)
+    }
+
+    // M6-E / M4 Regression: Repository respects repMgr.config.strategy & notification title matches Guest SOS vs Carrier
+    @Test
+    fun m6_11_customReplicationStrategyRespected_andGuestSosNotificationNotMislabelled(): Unit = runBlocking {
+        // 1. Custom LEGACY_HOP_FLOOD permits forwarding even when remainingCopyBudget == 1
+        val db = newMemoryDb()
+        val (carrierMgr, carrierId, coord) = setupNodeStack(db)
+        val (victimMgr, victimId, _) = setupNodeStack(newMemoryDb())
+        val (peer1Mgr, peer1Id, _) = setupNodeStack(newMemoryDb())
+        val trustMgr = PeerTrustManager(db)
+        for (mgr in listOf(victimMgr, peer1Mgr)) {
+            val id = mgr.currentIdentityOrNull()!!
+            trustMgr.evaluateConnectionInitiated("ep_${id.nodeId}", id.nodeId, "2222", true, baseNowMs)
+            trustMgr.confirmUserVerification("ep_${id.nodeId}")
+            trustMgr.verifyAndPinPeerIdentity("ep_${id.nodeId}", id.nodeId, id.signingPublicKeyBytes, id.encryptionPublicKeyBytes, baseNowMs + 5L)
+        }
+        val floodRep = ControlledReplicationManager(
+            db,
+            ReplicationConfig(strategy = ReplicationStrategy.LEGACY_HOP_FLOOD, initialCopyBudget = 1, maxRelayHops = MAX_RELAY_HOPS)
+        )
+        val bridge = CapturingBridge()
+        DhootaStateRepository.resetForTest(localNodeId = carrierId.nodeId)
+        DhootaStateRepository.attachPersistenceForTest(coord)
+        DhootaStateRepository.attachSecurityForTest(carrierMgr, trustMgr, ReplayProtectionEngine(db), true)
+        DhootaStateRepository.attachM4RoutingForTest(
+            floodRep,
+            RelayPathTracker(db),
+            CancellationLifecycleCoordinator(db),
+            NotificationGatePolicy(db),
+            ResponderFeedbackManager(db),
+            ResourceAndSpamGuard(db)
+        )
+        DhootaStateRepository.registerBridge(bridge)
+        DhootaStateRepository.updateCarryingState(enabled = true)
+        DhootaStateRepository.onPeerConnected("ep_v", victimId.nodeId, "DHOOTA", baseNowMs)
+        DhootaStateRepository.onPeerConnected("ep_p1", peer1Id.nodeId, "DHOOTA", baseNowMs)
+
+        val floodSos = DhootaMessageSigner.signOriginMessage(
+            DhootaMessage(
+                v = SECURITY_PROTOCOL_VERSION,
+                type = MessageType.SOS,
+                sosId = "sos_flood_cfg",
+                senderId = victimId.nodeId,
+                name = "Ritu",
+                sentMs = baseNowMs + 100L,
+                hops = 0,
+                eventSeq = 1L,
+                destinationPolicy = DestinationPolicies.COMMUNITY_ASSISTANCE
+            ),
+            victimMgr,
+            ttlMs = 300_000L
+        )
+        DhootaStateRepository.onIncomingMessagePersisted("ep_v", floodSos, baseNowMs + 120L)
+        assertTrue(
+            "LEGACY_HOP_FLOOD with initialCopyBudget=1 must NOT be blocked by hardcoded default SPRAY_AND_WAIT_BINARY",
+            bridge.sent.any { it.second == peer1Id.nodeId && it.third.type == MessageType.SOS }
+        )
+
+        // 2. Notification title distinguishes Guest SOS from Volunteer Carrying
+        val guestNotif = AlertNotificationHelper.buildCarrierForegroundNotification(
+            context = context,
+            peerCount = 0,
+            heldAlertCount = 0,
+            statusLine = "Waiting",
+            carryingEnabled = false,
+            sosActive = true
+        )
+        assertEquals("DHOOTA SOS Broadcast Active", guestNotif.extras.getString(android.app.Notification.EXTRA_TITLE))
+
+        val carrierNotif = AlertNotificationHelper.buildCarrierForegroundNotification(
+            context = context,
+            peerCount = 1,
+            heldAlertCount = 0,
+            statusLine = "Listening",
+            carryingEnabled = true,
+            sosActive = false
+        )
+        assertEquals("DHOOTA Carrying Active", carrierNotif.extras.getString(android.app.Notification.EXTRA_TITLE))
     }
 }

@@ -187,7 +187,9 @@ class CarrierForegroundService : Service(), DhootaTransportBridge {
                     updateForegroundNotification(
                         peerCount = appState.connectedPeers.size,
                         heldAlertCount = appState.heldAlerts.size,
-                        statusLine = appState.nearbyStatusText
+                        statusLine = appState.nearbyStatusText,
+                        carryingEnabled = appState.carryingEnabled,
+                        sosActive = appState.ownSos?.phase == SosPhase.ACTIVE
                     )
                 }
             }
@@ -219,11 +221,18 @@ class CarrierForegroundService : Service(), DhootaTransportBridge {
         )
 
         val currentState = DhootaStateRepository.state.value
+        val initialCarryingEnabled = when (intent?.action) {
+            ACTION_START_SOS_TRANSPORT -> currentState.carrierOptedIn
+            ACTION_REFRESH_NAME -> currentState.carrierOptedIn || currentState.carryingEnabled
+            else -> true
+        }
         val notification = AlertNotificationHelper.buildCarrierForegroundNotification(
             context = this,
             peerCount = currentState.connectedPeers.size,
             heldAlertCount = currentState.heldAlerts.size,
-            statusLine = currentState.nearbyStatusText
+            statusLine = currentState.nearbyStatusText,
+            carryingEnabled = initialCarryingEnabled,
+            sosActive = currentState.ownSos?.phase == SosPhase.ACTIVE
         )
 
         val started = try {
@@ -272,6 +281,15 @@ class CarrierForegroundService : Service(), DhootaTransportBridge {
                 DhootaStateRepository.updateCarryingState(enabled = true)
             }
         }
+
+        val updatedState = DhootaStateRepository.state.value
+        updateForegroundNotification(
+            peerCount = updatedState.connectedPeers.size,
+            heldAlertCount = updatedState.heldAlerts.size,
+            statusLine = updatedState.nearbyStatusText,
+            carryingEnabled = updatedState.carryingEnabled,
+            sosActive = updatedState.ownSos?.phase == SosPhase.ACTIVE
+        )
 
         if (intent?.action == ACTION_REFRESH_NAME) {
             restartAdvertisingOnly()
@@ -556,9 +574,7 @@ class CarrierForegroundService : Service(), DhootaTransportBridge {
             pendingInitiations[endpointId] = connectionInfo.endpointName
             discoveredEndpoints[endpointId] = connectionInfo.endpointName
 
-            val authDigits = connectionInfo.authenticationDigits
-                .takeIf { it.isNotBlank() }
-                ?: connectionInfo.authenticationToken
+            val authDigits = resolveAuthenticationDigits(connectionInfo)
 
             // M3 Section D: NEVER blindly auto-accept unknown devices!
             serviceScope.launch {
@@ -797,13 +813,27 @@ class CarrierForegroundService : Service(), DhootaTransportBridge {
         DhootaStateRepository.updateNearbyStatus(msg)
     }
 
-    private fun updateForegroundNotification(peerCount: Int, heldAlertCount: Int, statusLine: String) {
+    @Suppress("DEPRECATION")
+    private fun resolveAuthenticationDigits(connectionInfo: ConnectionInfo): String =
+        connectionInfo.authenticationDigits
+            .takeIf { it.isNotBlank() }
+            ?: connectionInfo.authenticationToken
+
+    private fun updateForegroundNotification(
+        peerCount: Int,
+        heldAlertCount: Int,
+        statusLine: String,
+        carryingEnabled: Boolean = DhootaStateRepository.state.value.carryingEnabled,
+        sosActive: Boolean = DhootaStateRepository.state.value.ownSos?.phase == SosPhase.ACTIVE
+    ) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return
         val notif = AlertNotificationHelper.buildCarrierForegroundNotification(
             context = this,
             peerCount = peerCount,
             heldAlertCount = heldAlertCount,
-            statusLine = statusLine
+            statusLine = statusLine,
+            carryingEnabled = carryingEnabled,
+            sosActive = sosActive
         )
         runCatching { nm.notify(AlertNotificationHelper.CARRIER_NOTIFICATION_ID, notif) }
     }

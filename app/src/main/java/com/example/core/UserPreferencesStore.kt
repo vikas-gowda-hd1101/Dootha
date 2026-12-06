@@ -23,7 +23,9 @@ data class PersistedUserPrefs(
     val requestedPermissionScopes: Set<String> = emptySet()
 )
 
-class UserPreferencesStore(private val context: Context) {
+class UserPreferencesStore(context: Context) {
+
+    private val appContext: Context = context.applicationContext
 
     private object Keys {
         val USER_NAME = stringPreferencesKey("user_name")
@@ -34,7 +36,7 @@ class UserPreferencesStore(private val context: Context) {
         val REQUESTED_PERMS = stringSetPreferencesKey("requested_permission_scopes")
     }
 
-    val prefsFlow: Flow<PersistedUserPrefs> = context.dhootaDataStore.data.map { prefs ->
+    val prefsFlow: Flow<PersistedUserPrefs> = appContext.dhootaDataStore.data.map { prefs ->
         PersistedUserPrefs(
             userName = prefs[Keys.USER_NAME].orEmpty(),
             setupCompleted = prefs[Keys.SETUP_COMPLETED] ?: false,
@@ -46,20 +48,20 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun ensureNodeId(): String {
-        val current = context.dhootaDataStore.data.first()[Keys.LOCAL_NODE_ID]
+        val current = appContext.dhootaDataStore.data.first()[Keys.LOCAL_NODE_ID]
         if (!current.isNullOrBlank()) return current
         val created = DhootaProtocol.generateNodeId()
-        context.dhootaDataStore.edit { prefs ->
+        appContext.dhootaDataStore.edit { prefs ->
             if (prefs[Keys.LOCAL_NODE_ID].isNullOrBlank()) {
                 prefs[Keys.LOCAL_NODE_ID] = created
             }
         }
-        return context.dhootaDataStore.data.first()[Keys.LOCAL_NODE_ID] ?: created
+        return appContext.dhootaDataStore.data.first()[Keys.LOCAL_NODE_ID] ?: created
     }
 
     suspend fun saveUserName(name: String, markSetupDone: Boolean = false) {
         val clean = name.trim()
-        context.dhootaDataStore.edit { prefs ->
+        appContext.dhootaDataStore.edit { prefs ->
             prefs[Keys.USER_NAME] = clean
             if (markSetupDone) {
                 prefs[Keys.SETUP_COMPLETED] = true
@@ -68,19 +70,19 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setSideKeyMode(enabled: Boolean) {
-        context.dhootaDataStore.edit { prefs ->
+        appContext.dhootaDataStore.edit { prefs ->
             prefs[Keys.SIDE_KEY_MODE] = enabled
         }
     }
 
     suspend fun setCarrierOptedIn(optedIn: Boolean) {
-        context.dhootaDataStore.edit { prefs ->
+        appContext.dhootaDataStore.edit { prefs ->
             prefs[Keys.CARRIER_OPTED_IN] = optedIn
         }
     }
 
     suspend fun markPermissionScopeRequested(scopeKey: String) {
-        context.dhootaDataStore.edit { prefs ->
+        appContext.dhootaDataStore.edit { prefs ->
             val current = prefs[Keys.REQUESTED_PERMS].orEmpty()
             prefs[Keys.REQUESTED_PERMS] = current + scopeKey
         }

@@ -59,7 +59,9 @@ object AlertNotificationHelper {
         context: Context,
         peerCount: Int,
         heldAlertCount: Int,
-        statusLine: String
+        statusLine: String,
+        carryingEnabled: Boolean = true,
+        sosActive: Boolean = false
     ): Notification {
         ensureChannels(context)
         val openHomeIntent = Intent(context, MainActivity::class.java).apply {
@@ -72,6 +74,13 @@ object AlertNotificationHelper {
             openHomeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+        val title = when {
+            sosActive && carryingEnabled -> "DHOOTA SOS & Carrying Active"
+            sosActive -> "DHOOTA SOS Broadcast Active"
+            carryingEnabled -> "DHOOTA Carrying Active"
+            else -> "DHOOTA Emergency Radio"
+        }
 
         val summary = buildString {
             append(if (peerCount == 1) "1 nearby phone" else "$peerCount nearby phones")
@@ -87,7 +96,7 @@ object AlertNotificationHelper {
 
         return NotificationCompat.Builder(context, CARRIER_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("DHOOTA Carrying Active")
+            .setContentTitle(title)
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
             .setOngoing(true)

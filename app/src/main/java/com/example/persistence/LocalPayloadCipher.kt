@@ -284,6 +284,11 @@ object SensitivePayloadCodec {
         return DhootaProtocol.encode(wrapper)
     }
 
+    /** Encodes the full M2/M3/M4 message envelope for encrypted at-rest storage without stripping signatures or E2EE fields. */
+    fun encodeMessage(message: DhootaMessage): ByteArray = DhootaProtocol.encode(message)
+
+    fun decodeMessage(bytes: ByteArray): DhootaMessage? = DhootaProtocol.decode(bytes)
+
     fun decode(bytes: ByteArray): SensitiveEmergencyPayload? {
         val msg = DhootaProtocol.decode(bytes) ?: return null
         return fromMessage(msg)

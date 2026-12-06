@@ -199,12 +199,12 @@ class DhootaM5EndToEndIntegrationTest {
 
         DhootaStateRepository.activateAndBroadcastOwnSosPersisted(fix = null, nowMs = baseNowMs)
         val state = DhootaStateRepository.state.value
-        assertNotNull(state.ownSos)
-        assertTrue(state.ownSos!!.savedLocally)
-        assertTrue(state.ownSos!!.waitingForNearbyPhone)
-        assertEquals(EmergencyOriginType.SELF_SOS, state.ownSos!!.originType)
-        assertTrue(state.myLocalEmergencyHistory.any { it.sosId == state.ownSos!!.sosId })
-        assertTrue(state.ownSos!!.blockedReasons.any { it.code == "NO_ELIGIBLE_PEERS" })
+        val own = state.ownSos!!
+        assertTrue(own.savedLocally)
+        assertTrue(own.waitingForNearbyPhone)
+        assertEquals(EmergencyOriginType.SELF_SOS, own.originType)
+        assertTrue(state.myLocalEmergencyHistory.any { it.sosId == own.sosId })
+        assertTrue(own.blockedReasons.any { it.code == "NO_ELIGIBLE_PEERS" })
     }
 
     // Test 2: SOS created with location and accuracy/timestamp displayed
@@ -342,9 +342,10 @@ class DhootaM5EndToEndIntegrationTest {
         DhootaStateRepository.onIncomingMessagePersisted("ep_car", ack, nowMs = baseNowMs + 250L)
 
         val state = DhootaStateRepository.state.value
-        assertTrue(carrierId.nodeId in state.ownSos!!.custodyConfirmedNodeIds)
-        assertTrue(state.ownSos!!.authorizedRecipientNodeIds.isEmpty())
-        assertTrue(state.ownSos!!.lastConfirmedEvent!!.contains(carrierId.nodeId))
+        val own = state.ownSos!!
+        assertTrue(carrierId.nodeId in own.custodyConfirmedNodeIds)
+        assertTrue(own.authorizedRecipientNodeIds.isEmpty())
+        assertTrue(own.lastConfirmedEvent!!.contains(carrierId.nodeId))
         assertTrue(state.carrierQueueItems.any { it.bucket == CarrierQueueBucket.DURABLY_HANDED_OFF })
     }
 

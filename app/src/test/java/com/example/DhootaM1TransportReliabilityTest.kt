@@ -112,8 +112,9 @@ class DhootaM1TransportReliabilityTest {
 
         // Requirement 3: sendPayload() success means Nearby accepted the request — NOT transfer completed
         assertEquals(TransferState.TRANSPORT_IN_PROGRESS, accepted.state.transferStateOf(send.attemptKey))
-        assertTrue(accepted.state.ownSos!!.transportCompletedNodeIds.isEmpty())
-        assertEquals(setOf("car00002"), accepted.state.ownSos!!.pendingNodeIds)
+        val acceptedOwn = accepted.state.ownSos!!
+        assertTrue(acceptedOwn.transportCompletedNodeIds.isEmpty())
+        assertEquals(setOf("car00002"), acceptedOwn.pendingNodeIds)
         assertTrue(accepted.diagnosticEvents.any { it.event == "SEND_PAYLOAD_ACCEPTED" })
     }
 
@@ -138,14 +139,15 @@ class DhootaM1TransportReliabilityTest {
             status = NearbyTransferStatus.SUCCESS,
             nowMs = 2_500L
         )
+        val completedOwn = completed.state.ownSos!!
         assertEquals(TransferState.TRANSPORT_COMPLETED, completed.state.transferStateOf(send.attemptKey))
-        assertEquals(setOf("car00002"), completed.state.ownSos!!.transportCompletedNodeIds)
-        assertTrue(completed.state.ownSos!!.pendingNodeIds.isEmpty())
+        assertEquals(setOf("car00002"), completedOwn.transportCompletedNodeIds)
+        assertTrue(completedOwn.pendingNodeIds.isEmpty())
         assertTrue(completed.diagnosticEvents.any { it.event == "PAYLOAD_TRANSFER_COMPLETED" })
 
         // Requirement 11: transport completion MUST NOT fabricate receipt, going, or durable custody
-        assertTrue(completed.state.ownSos!!.receiptSenderIds.isEmpty())
-        assertTrue(completed.state.ownSos!!.goingHelpers.isEmpty())
+        assertTrue(completedOwn.receiptSenderIds.isEmpty())
+        assertTrue(completedOwn.goingHelpers.isEmpty())
     }
 
     @Test
@@ -185,11 +187,12 @@ class DhootaM1TransportReliabilityTest {
         val canceled = MeshRouter.onPayloadTransferUpdate(bound.state, 2002L, NearbyTransferStatus.CANCELED, 1_300L)
 
         // Requirement 6: CANCELED -> RETRY_ELIGIBLE
+        val canceledOwn = canceled.state.ownSos!!
         assertEquals(TransferState.RETRY_ELIGIBLE, canceled.state.transferStateOf(send.attemptKey))
-        assertTrue(canceled.state.ownSos!!.pendingNodeIds.isEmpty())
-        assertTrue(canceled.state.ownSos!!.transportCompletedNodeIds.isEmpty())
-        assertEquals(setOf("car00002"), canceled.state.ownSos!!.retryEligibleNodeIds)
-        assertTrue(canceled.state.ownSos!!.transferFailedWillRetry)
+        assertTrue(canceledOwn.pendingNodeIds.isEmpty())
+        assertTrue(canceledOwn.transportCompletedNodeIds.isEmpty())
+        assertEquals(setOf("car00002"), canceledOwn.retryEligibleNodeIds)
+        assertTrue(canceledOwn.transferFailedWillRetry)
     }
 
     @Test

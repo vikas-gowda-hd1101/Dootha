@@ -1,5 +1,6 @@
 package com.example.core
 
+import android.annotation.SuppressLint
 import android.content.Context
 import com.example.persistence.AndroidKeystoreAesGcmCipher
 import com.example.persistence.CanonicalMessageKey
@@ -33,7 +34,6 @@ import com.example.routing.NotificationGatePolicy
 import com.example.routing.PeerRoutingProfile
 import com.example.routing.RelayPathTracker
 import com.example.routing.RelayTrailVerificationResult
-import com.example.routing.ReplicationConfig
 import com.example.routing.ResponderFeedbackManager
 import com.example.routing.ResponderFeedbackType
 import com.example.routing.ResourceAndSpamGuard
@@ -93,6 +93,7 @@ object DhootaStateRepository {
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @SuppressLint("StaticFieldLeak")
     @Volatile
     private var prefsStore: UserPreferencesStore? = null
 
@@ -408,7 +409,11 @@ object DhootaStateRepository {
         val localNodeId = synchronized(lock) { routingState.localNodeId }
         // Reconcile any restart-abandoned M4 copy-budget reservations cleanly back into remainingBudget
         replicationManager?.reconcileExpiredReservations(nowMs = nowMs, releaseAllActiveOnRestart = true)
-        val snapshot = coordinator.recoverFromDatabase(localNodeId = localNodeId, nowMs = nowMs)
+        val snapshot = coordinator.recoverFromDatabase(
+            localNodeId = localNodeId,
+            nowMs = nowMs,
+            localIdentityManager = deviceIdentityManager
+        )
         val recoveredTrails = LinkedHashMap<String, List<String>>()
         val tracker = relayPathTracker
         if (tracker != null) {
@@ -480,6 +485,9 @@ object DhootaStateRepository {
                 seenFeedback = routingState.seenFeedback + snapshot.seenFeedback,
                 transferAttempts = snapshot.recoveredAttempts + routingState.transferAttempts
             )
+            enrichedOwn?.let { recoveredOwn ->
+                locationUpdateCoordinator.initSosSequence(recoveredOwn.sosId, recoveredOwn.eventSeq)
+            }
             _state.update { current ->
                 current.copy(
                     localStorageError = snapshot.storageError,
@@ -675,16 +683,8 @@ object DhootaStateRepository {
         emitDiagnostics(result.diagnosticEvents + extraEvents)
         dispatchActions(allActions, nowMs)
         if (replicationManager != null || responderFeedbackManager != null) {
-            scope.launch {
-                try {
-                    flushM4ThirdPartyAndFeedbackForPeer(nodeId, nowMs)
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (ise: IllegalStateException) {
-                    if (persistence != null && ise.message?.contains("closed", ignoreCase = true) != true) {
-                        throw ise
-                    }
-                }
+            launchPersistenceGuarded {
+                flushM4ThirdPartyAndFeedbackForPeer(nodeId, nowMs)
             }
         }
     }
@@ -1429,6 +1429,8 @@ object DhootaStateRepository {
                                 localReceiveWallMs = nowMs
                             ).freshnessState
                         } ?: LifecycleFreshnessState.FRESH_CONFIRMED
+                        val verifiedTrail = relayPathTracker?.getVerifiedNodeTrail(message.sosId, message.senderId)
+                            .orEmpty()
                         val relayEligibleTargets = if (replicationManager != null) {
                             if (_state.value.carryingEnabled) {
                                 evaluateM4RelayTargetsForMessage(
@@ -1470,7 +1472,14 @@ object DhootaStateRepository {
                                 messageKey = admission.messageKey,
                                 persistedLocally = true,
                                 custodyAckSent = true,
-                                queuedForwardTargets = admission.forwardTargets.size
+                                queuedForwardTargets = admission.forwardTargets.size,
+                                freshnessState = freshness.name,
+                                expiresAtMs = message.expiresAtMs,
+                                verifiedRelayTrail = verifiedTrail,
+                                destinationPolicy = message.destinationPolicy ?: baseAlert.destinationPolicy,
+                                eventSeq = maxOf(message.eventSeq, baseAlert.eventSeq),
+                                messageId = message.messageId ?: baseAlert.messageId,
+                                wireEnvelope = message.takeIf { it.v >= SECURITY_PROTOCOL_VERSION } ?: baseAlert.wireEnvelope
                             )
                             if (enrichedAlert != null) {
                                 working = working.copy(
@@ -1490,13 +1499,18 @@ object DhootaStateRepository {
                                     message = ackMsgWithDigest
                                 )
                             }
+                            _state.update { it.copy(localStorageError = null) }
                             syncStateLocked()
                         }
-                        val allActions = routerRes.actions + ackRes.actions
-                        persistScheduledActionsNow(coordinator, allActions, nowMs)
+                        val approvedActions = reserveM4BudgetForActions(
+                            actions = routerRes.actions,
+                            canonicalMessageKey = admission.messageKey,
+                            nowMs = nowMs
+                        ) + ackRes.actions
+                        persistScheduledActionsNow(coordinator, approvedActions, nowMs)
                         refreshStorageCountsNow(coordinator)
                         emitDiagnostics(routerRes.diagnosticEvents + ackRes.diagnosticEvents)
-                        dispatchActions(allActions, nowMs)
+                        dispatchActions(approvedActions, nowMs)
                     }
                 }
             }
@@ -1781,12 +1795,12 @@ object DhootaStateRepository {
         }
         val repMgr = replicationManager
         if (repMgr != null) {
-            scope.launch {
+            launchPersistenceGuarded {
                 repMgr.initializeBudgetIfAbsent(CanonicalMessageKey.forMessage(ownMessage), ownMessage.sosId, nowMs = nowMs)
             }
         }
         persistence?.let { coordinator ->
-            scope.launch {
+            launchPersistenceGuarded {
                 persistOwnSosInternal(coordinator, ownMessage, connectedNodes, result.actions, nowMs)
             }
         }
@@ -1878,12 +1892,12 @@ object DhootaStateRepository {
         }
         val repMgr = replicationManager
         if (repMgr != null) {
-            scope.launch {
+            launchPersistenceGuarded {
                 repMgr.initializeBudgetIfAbsent(CanonicalMessageKey.forMessage(ownMessage), ownMessage.sosId, nowMs = nowMs)
             }
         }
         persistence?.let { coordinator ->
-            scope.launch {
+            launchPersistenceGuarded {
                 persistOwnSosInternal(coordinator, ownMessage, connectedNodes, result.actions, nowMs)
             }
         }
@@ -2047,12 +2061,12 @@ object DhootaStateRepository {
         if (updateMsg != null) {
             val repMgr = replicationManager
             if (repMgr != null) {
-                scope.launch {
+                launchPersistenceGuarded {
                     repMgr.initializeBudgetIfAbsent(CanonicalMessageKey.forMessage(updateMsg), updateMsg.sosId, nowMs = nowMs)
                 }
             }
             persistence?.let { coordinator ->
-                scope.launch {
+                launchPersistenceGuarded {
                     persistOwnSosInternal(coordinator, updateMsg, connectedNodes, result.actions, nowMs)
                 }
             }
@@ -2102,7 +2116,7 @@ object DhootaStateRepository {
         }
         if (cancelledSosId != null) {
             persistence?.let { coordinator ->
-                scope.launch {
+                launchPersistenceGuarded {
                     coordinator.persistCancelTransactionally(
                         sosId = cancelledSosId,
                         originNodeId = localNodeId,
@@ -2226,7 +2240,7 @@ object DhootaStateRepository {
             syncStateLocked()
         }
         persistence?.let { coordinator ->
-            scope.launch { coordinator.markAlertLifecycle(sosId, MessageLifecycleStates.DISMISSED_SILENT_RELAY) }
+            launchPersistenceGuarded { coordinator.markAlertLifecycle(sosId, MessageLifecycleStates.DISMISSED_SILENT_RELAY) }
         }
         emitDiagnostics(result.diagnosticEvents)
         dispatchActions(result.actions)
@@ -2280,13 +2294,10 @@ object DhootaStateRepository {
         }
     }
 
-    private fun persistAttemptAsync(record: TransferAttemptRecord?, nowMs: Long) {
-        val coordinator = persistence ?: return
-        if (record == null) return
+    private inline fun launchPersistenceGuarded(crossinline block: suspend () -> Unit) {
         scope.launch {
             try {
-                coordinator.syncTransferAttempt(record, nowMs)
-                refreshStorageCountsNow(coordinator)
+                block()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ise: IllegalStateException) {
@@ -2297,21 +2308,22 @@ object DhootaStateRepository {
         }
     }
 
+    private fun persistAttemptAsync(record: TransferAttemptRecord?, nowMs: Long) {
+        val coordinator = persistence ?: return
+        if (record == null) return
+        launchPersistenceGuarded {
+            coordinator.syncTransferAttempt(record, nowMs)
+            refreshStorageCountsNow(coordinator)
+        }
+    }
+
     private fun persistScheduledActionsAsync(actions: List<RouterAction>, nowMs: Long) {
         val coordinator = persistence ?: return
         val sendActions = actions.filterIsInstance<RouterAction.SendToNode>()
         if (sendActions.isEmpty()) return
-        scope.launch {
-            try {
-                persistScheduledActionsNow(coordinator, sendActions, nowMs)
-                refreshStorageCountsNow(coordinator)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (ise: IllegalStateException) {
-                if (persistence != null && ise.message?.contains("closed", ignoreCase = true) != true) {
-                    throw ise
-                }
-            }
+        launchPersistenceGuarded {
+            persistScheduledActionsNow(coordinator, sendActions, nowMs)
+            refreshStorageCountsNow(coordinator)
         }
     }
 
@@ -2330,7 +2342,7 @@ object DhootaStateRepository {
 
     private fun refreshStorageCountsAsync() {
         val coordinator = persistence ?: return
-        scope.launch { refreshStorageCountsNow(coordinator) }
+        launchPersistenceGuarded { refreshStorageCountsNow(coordinator) }
     }
 
     private suspend fun refreshStorageCountsNow(coordinator: DhootaPersistenceCoordinator) {
@@ -2593,7 +2605,7 @@ object DhootaStateRepository {
                         isAuthorizedEncryptionRecipient = trustEntity?.isAuthorizedRecipient == true
                     ),
                     remainingCopyBudget = budget.remainingBudget,
-                    strategy = ReplicationConfig().strategy,
+                    strategy = repMgr.config.strategy,
                     alreadyCustodyConfirmed = alreadyCustody,
                     alreadyInFlight = inFlight,
                     isUpstreamOrOrigin = isUpstream,
@@ -2787,10 +2799,10 @@ object DhootaStateRepository {
                         nowMs = msg.sentMs
                     )
                 }
-                msg.v < SECURITY_PROTOCOL_VERSION -> {
+                msg.v < SECURITY_PROTOCOL_VERSION && msg.senderId == localId.nodeId -> {
                     DhootaMessageSigner.signOriginMessage(msg, idMgr)
                 }
-                msg.senderId != localId.nodeId -> {
+                msg.senderId != localId.nodeId && msg.v >= SECURITY_PROTOCOL_VERSION -> {
                     // Preserve immutable origin signature while attaching optional per-hop relay attestation
                     DhootaMessageSigner.forwardWithRelayAttestation(msg, msg.hops, idMgr, nowMs)
                 }

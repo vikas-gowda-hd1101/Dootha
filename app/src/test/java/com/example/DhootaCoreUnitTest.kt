@@ -70,9 +70,10 @@ class DhootaCoreUnitTest {
         // After genuine transport transfer SUCCESS, target moves to transportCompletedNodeIds
         val bound = MeshRouter.onTargetPayloadBound(connected.state, send.attemptKey, 9001L, "ep_car2", 5_010L)
         val completed = MeshRouter.onPayloadTransferUpdate(bound.state, 9001L, NearbyTransferStatus.SUCCESS, 5_100L)
-        assertEquals(setOf("car00002"), completed.state.ownSos!!.transportCompletedNodeIds)
-        assertEquals(setOf("car00002"), completed.state.ownSos!!.sentToNodeIds)
-        assertTrue(completed.state.ownSos!!.pendingNodeIds.isEmpty())
+        val completedOwn = completed.state.ownSos!!
+        assertEquals(setOf("car00002"), completedOwn.transportCompletedNodeIds)
+        assertEquals(setOf("car00002"), completedOwn.sentToNodeIds)
+        assertTrue(completedOwn.pendingNodeIds.isEmpty())
     }
 
     @Test

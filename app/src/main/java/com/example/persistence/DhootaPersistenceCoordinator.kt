@@ -4,16 +4,25 @@ import androidx.room.withTransaction
 import com.example.core.ActiveSosState
 import com.example.core.DhootaMessage
 import com.example.core.DhootaProtocol
+import com.example.core.EmergencyOriginType
 import com.example.core.FeedbackKey
 import com.example.core.HeldAlert
 import com.example.core.LocationFix
 import com.example.core.MAX_RELAY_HOPS
 import com.example.core.MessageType
+import com.example.core.SECURITY_PROTOCOL_VERSION
 import com.example.core.SosPhase
 import com.example.core.TransferAttemptRecord
 import com.example.core.TransferMessageKey
 import com.example.core.TransferState
 import com.example.core.TransportRetryPolicy
+import com.example.routing.ClockConfidenceEvaluator
+import com.example.routing.LifecycleFreshnessState
+import com.example.security.DeviceIdentityManager
+import com.example.security.DhootaMessageSigner
+import com.example.security.DhootaPayloadEncryptor
+import com.example.security.PayloadDecryptionResult
+import com.example.security.SignatureVerificationResult
 
 sealed interface OwnSosPersistResult {
     data class Success(val messageKey: String) : OwnSosPersistResult
@@ -761,7 +770,8 @@ class DhootaPersistenceCoordinator(
      */
     suspend fun recoverFromDatabase(
         localNodeId: String,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        localIdentityManager: DeviceIdentityManager? = null
     ): RecoveredPersistenceSnapshot {
         var storageError: String? = null
         val cancelledSosIds = mutableSetOf<String>()
@@ -869,26 +879,36 @@ class DhootaPersistenceCoordinator(
                 storageError = t.message ?: "Local record decryption error; preserved on disk"
                 continue
             }
-            val sensitive = SensitivePayloadCodec.decode(decryptedBytes)
-            if (sensitive == null) {
+            val decodedMsg = SensitivePayloadCodec.decodeMessage(decryptedBytes)
+            if (decodedMsg == null) {
                 storageError = "Corrupted decrypted payload structure; record preserved"
                 continue
             }
 
             val msgType = runCatching { MessageType.valueOf(entity.messageType) }.getOrNull() ?: MessageType.SOS
-            val wireMsg = DhootaMessage(
-                type = msgType,
-                sosId = entity.sosId,
-                senderId = entity.originNodeId,
-                name = sensitive.victimName,
-                lat = sensitive.lat,
-                lon = sensitive.lon,
-                accM = sensitive.accM,
-                fixTimeMs = sensitive.fixTimeMs,
-                live = sensitive.live,
-                sentMs = entity.createdAtMs,
-                hops = entity.hopCount
-            )
+            val wireMsg = if (decodedMsg.v >= SECURITY_PROTOCOL_VERSION) {
+                decodedMsg.copy(
+                    type = msgType,
+                    sosId = entity.sosId,
+                    senderId = entity.originNodeId,
+                    sentMs = entity.createdAtMs,
+                    hops = entity.hopCount
+                )
+            } else {
+                DhootaMessage(
+                    type = msgType,
+                    sosId = entity.sosId,
+                    senderId = entity.originNodeId,
+                    name = decodedMsg.name,
+                    lat = decodedMsg.lat,
+                    lon = decodedMsg.lon,
+                    accM = decodedMsg.accM,
+                    fixTimeMs = decodedMsg.fixTimeMs,
+                    live = decodedMsg.live,
+                    sentMs = entity.createdAtMs,
+                    hops = entity.hopCount
+                )
+            }
             decryptedMessagesByKey[entity.messageKey] = wireMsg
 
             if (entity.sosId in cancelledSosIds || entity.lifecycleState == MessageLifecycleStates.CANCELLED) {
@@ -896,27 +916,37 @@ class DhootaPersistenceCoordinator(
             }
 
             if (entity.isOwnMessage && entity.lifecycleState == MessageLifecycleStates.ACTIVE_OWN) {
-                if (recoveredOwnSos == null || entity.createdAtMs >= (recoveredOwnSos.sentMs ?: 0L)) {
-                    val fix = if (sensitive.lat != null && sensitive.lon != null) {
+                val existingOwn = recoveredOwnSos?.takeIf { it.sosId == entity.sosId }
+                val shouldUpdateOwn = recoveredOwnSos == null ||
+                    wireMsg.eventSeq > (existingOwn?.eventSeq ?: 0L) ||
+                    (wireMsg.eventSeq == (existingOwn?.eventSeq ?: 0L) && entity.createdAtMs >= (recoveredOwnSos.sentMs ?: 0L))
+                if (shouldUpdateOwn) {
+                    val fix = if (wireMsg.lat != null && wireMsg.lon != null) {
                         LocationFix(
-                            lat = sensitive.lat,
-                            lon = sensitive.lon,
-                            accM = sensitive.accM ?: 0f,
-                            fixTimeMs = sensitive.fixTimeMs ?: entity.createdAtMs,
-                            live = sensitive.live
+                            lat = wireMsg.lat,
+                            lon = wireMsg.lon,
+                            accM = wireMsg.accM ?: 0f,
+                            fixTimeMs = wireMsg.fixTimeMs ?: entity.createdAtMs,
+                            live = wireMsg.live
                         )
                     } else null
                     val confirmedForSos = custodyConfirmed[entity.sosId].orEmpty()
-                    val existingOwn = recoveredOwnSos?.takeIf { it.sosId == entity.sosId }
+                    val isBystander = wireMsg.name.startsWith("Bystander:")
+                    val earliestSent = listOfNotNull(existingOwn?.sentMs, entity.createdAtMs).minOrNull()
                     recoveredOwnSos = ActiveSosState(
                         sosId = entity.sosId,
                         phase = SosPhase.ACTIVE,
                         countdownSeconds = 0,
                         locationChecked = true,
                         locationFix = fix ?: existingOwn?.locationFix,
-                        sentMs = existingOwn?.sentMs ?: entity.createdAtMs,
+                        sentMs = earliestSent,
                         custodyConfirmedNodeIds = confirmedForSos,
-                        savedLocally = true
+                        savedLocally = true,
+                        eventSeq = maxOf(wireMsg.eventSeq, existingOwn?.eventSeq ?: 1L),
+                        signedWireEnvelope = wireMsg.takeIf { it.v >= SECURITY_PROTOCOL_VERSION && it.originSignature != null }
+                            ?: existingOwn?.signedWireEnvelope,
+                        originType = if (isBystander) EmergencyOriginType.BYSTANDER_REPORT else (existingOwn?.originType ?: EmergencyOriginType.SELF_SOS),
+                        expiresAtMs = wireMsg.expiresAtMs ?: entity.expiresAtMs.takeIf { it > 0L } ?: existingOwn?.expiresAtMs
                     )
                 }
             } else if (!entity.isOwnMessage) {
@@ -924,15 +954,59 @@ class DhootaPersistenceCoordinator(
                 val queuedForSos = allOutbox.count {
                     it.sosId == entity.sosId && it.transferState != OutboxDeliveryStates.CUSTODY_CONFIRMED
                 }
+                val isOriginVerified = wireMsg.v >= SECURITY_PROTOCOL_VERSION &&
+                    !wireMsg.originSignature.isNullOrBlank() &&
+                    DhootaMessageSigner.verifyOriginSignature(wireMsg) is SignatureVerificationResult.Valid
+                val hasEncryptedEnvelope = !wireMsg.encryptedPayload.isNullOrBlank()
+                val decryptedForLocal = if (hasEncryptedEnvelope && localIdentityManager != null) {
+                    (DhootaPayloadEncryptor.decryptForLocalDevice(wireMsg, localIdentityManager) as? PayloadDecryptionResult.Decrypted)?.payload
+                } else {
+                    null
+                }
+                val isEncryptedForOthers = hasEncryptedEnvelope && decryptedForLocal == null
+                val effExpiresAtMs = wireMsg.expiresAtMs ?: entity.expiresAtMs.takeIf { it > 0L }
+                val freshness = effExpiresAtMs?.let { exp ->
+                    ClockConfidenceEvaluator.evaluate(
+                        originSentMs = wireMsg.sentMs,
+                        originExpiresAtMs = exp,
+                        nowWallMs = nowMs,
+                        localReceiveWallMs = entity.receivedAtMs
+                    ).freshnessState
+                } ?: LifecycleFreshnessState.FRESH_CONFIRMED
+                val isBystanderWire = wireMsg.name.startsWith("Bystander:")
                 val candidate = HeldAlert(
                     sosId = entity.sosId,
                     originNodeId = entity.originNodeId,
-                    victimName = sensitive.victimName.ifBlank { "Nearby Person" },
-                    lat = sensitive.lat,
-                    lon = sensitive.lon,
-                    accM = sensitive.accM,
-                    fixTimeMs = sensitive.fixTimeMs,
-                    live = sensitive.live,
+                    victimName = when {
+                        decryptedForLocal != null -> decryptedForLocal.victimName.ifBlank { "Nearby Person" }
+                        isEncryptedForOthers -> "Protected SOS (Encrypted)"
+                        else -> wireMsg.name.ifBlank { "Nearby Person" }
+                    },
+                    lat = when {
+                        decryptedForLocal != null -> decryptedForLocal.lat
+                        isEncryptedForOthers -> null
+                        else -> wireMsg.lat
+                    },
+                    lon = when {
+                        decryptedForLocal != null -> decryptedForLocal.lon
+                        isEncryptedForOthers -> null
+                        else -> wireMsg.lon
+                    },
+                    accM = when {
+                        decryptedForLocal != null -> decryptedForLocal.accM
+                        isEncryptedForOthers -> null
+                        else -> wireMsg.accM
+                    },
+                    fixTimeMs = when {
+                        decryptedForLocal != null -> decryptedForLocal.fixTimeMs
+                        isEncryptedForOthers -> null
+                        else -> wireMsg.fixTimeMs
+                    },
+                    live = when {
+                        decryptedForLocal != null -> decryptedForLocal.live
+                        isEncryptedForOthers -> false
+                        else -> wireMsg.live
+                    },
                     sentMs = entity.createdAtMs,
                     receivedAtMs = entity.receivedAtMs,
                     hops = entity.hopCount,
@@ -941,9 +1015,22 @@ class DhootaPersistenceCoordinator(
                     messageKey = entity.messageKey,
                     persistedLocally = true,
                     custodyAckSent = true,
-                    queuedForwardTargets = queuedForSos
+                    queuedForwardTargets = queuedForSos,
+                    originVerified = isOriginVerified,
+                    payloadEncryptedForOthers = isEncryptedForOthers,
+                    eventSeq = wireMsg.eventSeq,
+                    messageId = wireMsg.messageId.orEmpty(),
+                    wireEnvelope = wireMsg.takeIf { it.v >= SECURITY_PROTOCOL_VERSION },
+                    freshnessState = freshness.name,
+                    expiresAtMs = effExpiresAtMs,
+                    destinationPolicy = wireMsg.destinationPolicy.orEmpty(),
+                    isBystanderReport = isBystanderWire,
+                    unverifiedReporterSupply = isBystanderWire
                 )
-                if (existingAlert == null || candidate.sentMs > existingAlert.sentMs) {
+                if (existingAlert == null ||
+                    candidate.eventSeq > existingAlert.eventSeq ||
+                    (candidate.eventSeq == existingAlert.eventSeq && candidate.sentMs > existingAlert.sentMs)
+                ) {
                     heldAlerts[entity.sosId] = candidate
                 }
             }
@@ -1135,13 +1222,7 @@ class DhootaPersistenceCoordinator(
     }
 
     private fun encryptAndValidatePayload(message: DhootaMessage): EncryptedPayload {
-        val sensitive = SensitivePayloadCodec.fromMessage(message)
-        val encoded = SensitivePayloadCodec.encode(
-            payload = sensitive,
-            sosId = message.sosId,
-            senderId = message.senderId,
-            sentMs = message.sentMs
-        )
+        val encoded = SensitivePayloadCodec.encodeMessage(message)
         val encrypted = cipher.encrypt(encoded)
         if (encrypted.ciphertext.size > retentionPolicy.maxEncryptedPayloadBytes) {
             throw IllegalArgumentException(

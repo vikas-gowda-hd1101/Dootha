@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
@@ -182,6 +183,7 @@ object SideKeyLaunchEvaluator {
  * Adds FOREGROUND_SERVICE_TYPE_LOCATION only when started from a visible screen AND location
  * permission is granted; falls back cleanly to connectedDevice-only on SecurityException.
  */
+@SuppressLint("InlinedApi")
 object ForegroundServiceTypeResolver {
     const val TYPE_CONNECTED_DEVICE: Int = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
     const val TYPE_LOCATION: Int = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
